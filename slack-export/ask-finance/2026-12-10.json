@@ -1,0 +1,48 @@
+[
+  {
+    "type": "message",
+    "user": "U04JONAS",
+    "text": "How much can I spend on meals when I travel? The travel tips page says EUR 60 a day.",
+    "ts": "1796911380.000103",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Jonas Weber",
+      "display_name": "Jonas"
+    },
+    "thread_ts": "1796911380.000103",
+    "reply_count": 1,
+    "reply_users_count": 1,
+    "latest_reply": "1796912040.000104",
+    "reply_users": [
+      "U01LENA"
+    ],
+    "replies": [
+      {
+        "user": "U01LENA",
+        "ts": "1796912040.000104"
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U01LENA",
+    "text": "It is EUR 45 per day, as in the expense policy. The travel tips page is out of date, I will ask People to fix it.",
+    "ts": "1796912040.000104",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Lena Brandt",
+      "display_name": "Lena"
+    },
+    "thread_ts": "1796911380.000103",
+    "parent_user_id": "U04JONAS",
+    "reactions": [
+      {
+        "name": "white_check_mark",
+        "users": [
+          "U04JONAS"
+        ],
+        "count": 1
+      }
+    ]
+  }
+]

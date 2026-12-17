@@ -1,0 +1,66 @@
+[
+  {
+    "type": "message",
+    "user": "U07MIA",
+    "text": "How do I get access to the staging database?",
+    "ts": "1796812860.000105",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Mia Rossi",
+      "display_name": "Mia"
+    },
+    "thread_ts": "1796812860.000105",
+    "reply_count": 2,
+    "reply_users_count": 2,
+    "latest_reply": "1796814060.000107",
+    "reply_users": [
+      "U03PRIYA",
+      "U07MIA"
+    ],
+    "replies": [
+      {
+        "user": "U03PRIYA",
+        "ts": "1796813700.000106"
+      },
+      {
+        "user": "U07MIA",
+        "ts": "1796814060.000107"
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U03PRIYA",
+    "text": "Request \"Staging DB (read-only)\" in the IT portal. Your manager approves, then IT adds you to the db-staging-readonly group within one working day. Write access needs a ticket with a reason and expires after 7 days.",
+    "ts": "1796813700.000106",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Priya Nair",
+      "display_name": "Priya"
+    },
+    "thread_ts": "1796812860.000105",
+    "parent_user_id": "U07MIA",
+    "reactions": [
+      {
+        "name": "white_check_mark",
+        "users": [
+          "U07MIA"
+        ],
+        "count": 1
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U07MIA",
+    "text": "Got it, thank you!",
+    "ts": "1796814060.000107",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Mia Rossi",
+      "display_name": "Mia"
+    },
+    "thread_ts": "1796812860.000105",
+    "parent_user_id": "U07MIA"
+  }
+]

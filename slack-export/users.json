@@ -1,0 +1,93 @@
+[
+  {
+    "id": "U01LENA",
+    "team_id": "T0KESTREL",
+    "name": "lena.brandt",
+    "real_name": "Lena Brandt",
+    "deleted": false,
+    "is_bot": false,
+    "profile": {
+      "title": "Finance Operations Lead",
+      "real_name": "Lena Brandt",
+      "display_name": "Lena"
+    }
+  },
+  {
+    "id": "U02TOM",
+    "team_id": "T0KESTREL",
+    "name": "tom.okafor",
+    "real_name": "Tom Okafor",
+    "deleted": false,
+    "is_bot": false,
+    "profile": {
+      "title": "Account Executive",
+      "real_name": "Tom Okafor",
+      "display_name": "Tom"
+    }
+  },
+  {
+    "id": "U03PRIYA",
+    "team_id": "T0KESTREL",
+    "name": "priya.nair",
+    "real_name": "Priya Nair",
+    "deleted": false,
+    "is_bot": false,
+    "profile": {
+      "title": "IT Administrator",
+      "real_name": "Priya Nair",
+      "display_name": "Priya"
+    }
+  },
+  {
+    "id": "U04JONAS",
+    "team_id": "T0KESTREL",
+    "name": "jonas.weber",
+    "real_name": "Jonas Weber",
+    "deleted": false,
+    "is_bot": false,
+    "profile": {
+      "title": "Software Engineer",
+      "real_name": "Jonas Weber",
+      "display_name": "Jonas"
+    }
+  },
+  {
+    "id": "U05SARA",
+    "team_id": "T0KESTREL",
+    "name": "sara.lind",
+    "real_name": "Sara Lind",
+    "deleted": false,
+    "is_bot": false,
+    "profile": {
+      "title": "People Partner",
+      "real_name": "Sara Lind",
+      "display_name": "Sara"
+    }
+  },
+  {
+    "id": "U06BEN",
+    "team_id": "T0KESTREL",
+    "name": "ben.carter",
+    "real_name": "Ben Carter",
+    "deleted": false,
+    "is_bot": false,
+    "profile": {
+      "title": "Engineering Manager",
+      "real_name": "Ben Carter",
+      "display_name": "Ben"
+    }
+  },
+  {
+    "id": "U07MIA",
+    "team_id": "T0KESTREL",
+    "name": "mia.rossi",
+    "real_name": "Mia Rossi",
+    "deleted": false,
+    "is_bot": false,
+    "profile": {
+      "title": "Support Agent",
+      "real_name": "Mia Rossi",
+      "display_name": "Mia"
+    }
+  }
+]

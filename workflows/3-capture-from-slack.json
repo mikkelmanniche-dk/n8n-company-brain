@@ -1,0 +1,1194 @@
+{
+  "name": "Company brain 3: capture answers from Slack",
+  "nodes": [
+    {
+      "id": "8d2bf41e-da68-4b0d-8e47-782eaf28f0b4",
+      "name": "Note: find",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        60
+      ],
+      "parameters": {
+        "content": "## 1. Find answers that only live in Slack\nReads a standard Slack export (`channels.json`, `users.json`, one folder per channel). A thread counts when someone asked a question in a team channel and someone else answered it.\n\nThe owning team comes from the channel purpose (\"Answered by Finance\"). Questions nobody answered go straight to **knowledge_gaps**.\n\nIn production, swap the file reader for the Slack node (channel history and thread replies).",
+        "width": 1840,
+        "height": 600,
+        "color": 7
+      }
+    },
+    {
+      "id": "453bd0ae-b7e0-4db4-8513-50a22dbff2a6",
+      "name": "Capture now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a03507e4-a5ef-4776-9c22-3f5c2cd4a724",
+      "name": "Every weekday at 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        500
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab1d17b-8058-4883-904f-d13251f4684b",
+      "name": "Team owners from registry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        420
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "knowledge_registry"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e8a6b9a9-cb74-464d-934a-71a9e28bd66e",
+      "name": "Read Slack export",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        420
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/path/to/n8n-company-brain/slack-export/**/*.json",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2ef58afa-8557-4ada-857d-d46919bc0679",
+      "name": "Keep file path",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Keep each file's path, so answers and edits can point back to the right page.\nreturn $input.all().map((item) => {\n  const b = item.binary.data;\n  const dir = (b.directory || '').replace(/\\\\/g, '/');\n  return { json: { path: dir ? dir + '/' + b.fileName : b.fileName }, binary: item.binary };\n});"
+      }
+    },
+    {
+      "id": "1f9b6c58-1c51-467b-9f87-48f745fbef81",
+      "name": "Extract text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        420
+      ],
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "raw",
+        "options": {
+          "keepSource": "json"
+        }
+      }
+    },
+    {
+      "id": "36b4db98-4bd8-45c1-9de0-cb76e477a46f",
+      "name": "Find answered questions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Rebuild threads from the export and sort them into answered questions, open questions and chatter.\nconst files = $input.all().map((i) => ({ path: i.json.path, data: JSON.parse(i.json.raw || '[]') }));\nconst users = Object.fromEntries((files.find((f) => f.path.endsWith('/users.json')) || { data: [] }).data\n  .map((u) => [u.id, { name: u.real_name, title: (u.profile && u.profile.title) || '' }]));\nconst channels = Object.fromEntries((files.find((f) => f.path.endsWith('/channels.json')) || { data: [] }).data\n  .map((c) => [c.name, ((c.purpose && c.purpose.value) || '').match(/(?:Answered|Owned) by (\\w+)/)?.[1] || null]));\n// Owner of a team = the owner role on that team's pages in the registry.\nconst owners = {};\nfor (const r of $('Team owners from registry').all().map((i) => i.json)) {\n  if (r.team && r.owner_role && !owners[r.team]) owners[r.team] = { owner_role: r.owner_role, owner_contact: r.owner_contact };\n}\nconst fallback = { owner_role: 'Knowledge Manager', owner_contact: 'knowledge-team@example.com' };\nconst threads = {};\nfor (const f of files) {\n  const m = f.path.match(/slack-export\\/([^/]+)\\/(\\d{4}-\\d{2}-\\d{2})\\.json$/);\n  if (!m) continue;\n  for (const msg of f.data) {\n    const key = m[1] + ':' + (msg.thread_ts || msg.ts);\n    (threads[key] ||= { channel: m[1], date: m[2], messages: [] }).messages.push(msg);\n  }\n}\nconst out = [];\nfor (const t of Object.values(threads)) {\n  t.messages.sort((a, b) => Number(a.ts) - Number(b.ts));\n  const [root, ...replies] = t.messages;\n  const team = channels[t.channel];\n  const question = String(root.text || '').trim();\n  const who = (id) => users[id] || { name: id, title: '' };\n  const answers = replies.filter((r) => r.user !== root.user);\n  const base = { channel: t.channel, date: t.date, team, question, asked_by: who(root.user).name, ...(owners[team] || fallback),\n    folder: {\"Finance\":\"finance\",\"Sales\":\"sales\",\"Support\":\"support\",\"Engineering\":\"product\",\"People\":\"people\",\"Legal\":\"legal\",\"IT\":\"it\"}[team] || 'handbook' };\n  if (!team || !question.includes('?')) { out.push({ json: { ...base, kind: 'chatter' } }); continue; }\n  if (!answers.length) { out.push({ json: { ...base, kind: 'unanswered' } }); continue; }\n  const confirmed = answers.some((r) => (r.reactions || []).some((x) => x.name === 'white_check_mark'));\n  out.push({ json: { ...base, kind: 'answered', confirmed,\n    answered_by: who(answers[0].user).name + ', ' + who(answers[0].user).title,\n    thread: t.messages.map((x) => who(x.user).name + ': ' + x.text).join('\\n') } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "10f4d6f9-c8bb-4901-887f-98f0f54476ec",
+      "name": "What kind of thread?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1340,
+        420
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8acc488c-01c5-4c18-b9aa-66f22a554285",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "answered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "answered"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9a6910ed-e4ee-4da2-a133-50877752f7d7",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "unanswered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "unanswered"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "85e98fab-4c6f-4d50-b7e0-666006e3e5bf",
+      "name": "Log open questions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        560
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "knowledge_gaps"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "question",
+              "condition": "eq",
+              "keyValue": "={{ $json.question }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $json.question }}",
+            "likely_team": "={{ $json.team }}",
+            "asked_via": "={{ 'slack #' + $json.channel }}",
+            "asked_at": "={{ $json.date }}",
+            "status": "open"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "likely_team",
+              "displayName": "likely_team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "asked_via",
+              "displayName": "asked_via",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "asked_at",
+              "displayName": "asked_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "caf8c4fa-9195-45ad-93de-e7994d12174e",
+      "name": "Note: draft",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        60
+      ],
+      "parameters": {
+        "content": "## 2. Draft a page, and check it against what we already have\nThe closest existing page is found in the agent index. The model then drafts a page in the contributor format and decides whether the thread is **new** knowledge, the **same** as an existing page, or a **conflict** with it.\n\nThreads that match an existing page are not sent to anyone. Only new knowledge and conflicts need an owner.",
+        "width": 1340,
+        "height": 600,
+        "color": 4
+      }
+    },
+    {
+      "id": "7bcada4b-5b08-418c-ae28-36ef3fb23eb5",
+      "name": "Closest existing page",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        1800,
+        280
+      ],
+      "parameters": {
+        "mode": "load",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "company_brain_agents"
+        },
+        "prompt": "={{ $json.question }}",
+        "topK": 1,
+        "includeDocumentMetadata": true
+      }
+    },
+    {
+      "id": "8e9cf3df-fa9e-4934-a11f-f722ff0da7f9",
+      "name": "Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        480
+      ],
+      "parameters": {
+        "model": "nomic-embed-text:latest"
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "92e0c435-1ef0-4dee-9458-b2809ac79b1a",
+      "name": "Draft knowledge card",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2120,
+        280
+      ],
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": false,
+        "text": "={{ (() => { const t = $('Find answered questions').item.json; const d = $json.document || { metadata: {}, pageContent: '' }; return 'You turn a Slack thread into a page for the company knowledge base, or decide that it should not become one.\\n\\nChannel: #' + t.channel + ' (team: ' + t.team + ')\\nThread:\\n' + t.thread + '\\n\\nClosest existing page: ' + (d.metadata.title || 'none') + ' (' + (d.metadata.path || '') + ')\\n' + d.pageContent + '\\n\\nReply with JSON only, with these keys:\\n\"reusable\": true if the answer is a fact, rule or how-to that other employees will need again; false for chatter or a one-off personal matter.\\n\"relation\": \"new\" if the closest page does not answer the question, \"same\" if it already says the same thing, \"conflict\" if the thread contradicts the closest page.\\n\"title\": a short page title people would search for.\\n\"doc_type\": \"policy\", \"how-to\" or \"reference\".\\n\"tags\": up to three lowercase tags.\\n\"body\": the page in Markdown. Start with a one-line answer, then short bullet points. Use only facts from the thread.\\n\"conflict_note\": if relation is \"conflict\", one sentence on what differs and which source is right; otherwise \"\".'; })() }}"
+      }
+    },
+    {
+      "id": "2b041b89-be6f-4d7c-ad77-00824ef4ac04",
+      "name": "Ollama qwen2.5 (JSON)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        480
+      ],
+      "parameters": {
+        "model": "qwen2.5:7b",
+        "options": {
+          "temperature": 0.1,
+          "format": "json"
+        }
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "8723948f-4005-4ee6-ac4d-a6f6a111d3a5",
+      "name": "Read the draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        280
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const t = $('Find answered questions').item.json;\nconst d = $('Closest existing page').item.json.document || { metadata: {} };\nlet card = {};\nif (typeof $json.text === 'string') { try { card = JSON.parse($json.text.replace(/^\\s*```(?:json)?|```\\s*$/g, '')); } catch (e) { card = { reusable: false, error: 'Model did not return JSON' }; } }\nelse card = $json; // JSON mode: the answer arrives as fields\nconst relation = ['new', 'same', 'conflict'].includes(card.relation) ? card.relation : 'new';\nconst needsOwner = card.reusable === true && relation !== 'same';\nconst recommended = relation === 'conflict' ? 'Flag the existing page for an update' : 'Publish as a new page';\n// form_link is what the owner gets (by Slack or email in production).\nreturn { json: { ...t, ...card, relation, needs_owner: needsOwner, recommended, form_link: $execution.resumeFormUrl,\n  closest_path: d.metadata.path || '', closest_title: d.metadata.title || '', closest_owner: d.metadata.owner_role || '',\n  tags: Array.isArray(card.tags) ? card.tags.slice(0, 3) : [] } };"
+      }
+    },
+    {
+      "id": "ec516f2e-a7f7-4232-86fe-28aa453aa1c6",
+      "name": "Needs an owner?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2660,
+        280
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8ef03979-d723-4047-aa4e-aae8ff128118",
+              "leftValue": "={{ $json.needs_owner }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4a439974-e64f-47ea-9bde-8fdfe652cd27",
+      "name": "Note: owner",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        60
+      ],
+      "parameters": {
+        "content": "## 3. The owner decides in one form\nThe owning team gets a form with the thread, the draft page and a recommendation. They can edit the title and text before publishing, flag the existing page instead, or discard it.\n\nIn production, send the form with Slack or Gmail \"Send and wait for response\". Nothing reaches the knowledge base without an owner saying yes.",
+        "width": 2420,
+        "height": 600,
+        "color": 5
+      }
+    },
+    {
+      "id": "a0d481f5-c2f4-4ea7-9dd8-59ec163defb9",
+      "name": "One thread at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3120,
+        380
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "1c675045-937d-4075-8743-47a421259f88",
+      "name": "Owner reviews the draft",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        3340,
+        380
+      ],
+      "parameters": {
+        "resume": "form",
+        "formTitle": "={{ 'New knowledge from #' + $json.channel }}",
+        "formDescription": "={{ 'Question from ' + $json.asked_by + ': ' + $json.question + '\\n\\nAnswered by ' + $json.answered_by + '.\\n\\n' + ($json.relation === 'conflict' ? 'This thread contradicts ' + $json.closest_path + ' (owner: ' + $json.closest_owner + '). ' + ($json.conflict_note || '') : 'No existing page answers this yet.') + '\\n\\nRecommended: ' + $json.recommended + '.' }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "What should happen?",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "defaultValue": "={{ $json.recommended }}",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Publish as a new page"
+                  },
+                  {
+                    "option": "Flag the existing page for an update"
+                  },
+                  {
+                    "option": "Discard"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Page title",
+              "fieldType": "text",
+              "defaultValue": "={{ $json.title }}"
+            },
+            {
+              "fieldLabel": "Page content",
+              "fieldType": "textarea",
+              "defaultValue": "={{ $json.body }}"
+            },
+            {
+              "fieldLabel": "Note for the page owner",
+              "fieldType": "textarea",
+              "defaultValue": "={{ $json.conflict_note }}"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 7,
+        "resumeUnit": "days",
+        "options": {}
+      },
+      "webhookId": "29de321c-d439-4e53-9169-d1571bc4c650"
+    },
+    {
+      "id": "884592dd-294b-4d7f-b836-cbfa25ebf2e7",
+      "name": "Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3560,
+        380
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e2922212-5f2a-495b-a875-962b91cc3744",
+                    "leftValue": "={{ $json['What should happen?'] }}",
+                    "rightValue": "Publish as a new page",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "publish"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "653f5f10-c84e-42b3-bacd-b01d7fdd051b",
+                    "leftValue": "={{ $json['What should happen?'] }}",
+                    "rightValue": "Flag the existing page for an update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "flag"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "discard"
+        }
+      }
+    },
+    {
+      "id": "bdf39e7d-2f18-42d0-a27e-222fbedcfdcb",
+      "name": "Write the new page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3800,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// A new page in the contributor format, owned by the team that answered it.\nconst t = $('One thread at a time').item.json;\nconst d = new Date();\nconst today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');\nconst title = String($json['Page title'] || t.title).replace(/\"/g, \"'\").trim();\nconst slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);\nconst every = { policy: 90, 'how-to': 90, reference: 180 }[t.doc_type] || 90;\nconst content = ['---', 'title: \"' + title + '\"', 'team: ' + t.team, 'owner_role: ' + t.owner_role, 'owner_contact: ' + t.owner_contact,\n  'sensitivity: internal', 'doc_type: ' + (t.doc_type || 'how-to'), 'last_reviewed: ' + today, 'review_every_days: ' + every,\n  'tags: [' + (t.tags || []).map((x) => String(x).toLowerCase()).join(', ') + ']', 'source: \"Slack #' + t.channel + ', ' + t.date + ', answered by ' + t.answered_by + '\"', '---',\n  '# ' + title, '', String($json['Page content'] || t.body).replace(/\\r\\n/g, '\\n').trim(), ''].join('\\n');\nreturn { json: { content, fileName: slug + '.md', abs_path: '/path/to/n8n-company-brain/kb/' + t.folder + '/' + slug + '.md',\n  log: 'Published kb/' + t.folder + '/' + slug + '.md' } };"
+      }
+    },
+    {
+      "id": "98a166c1-b4f5-4b95-9d83-f825485beb23",
+      "name": "New page as file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4020,
+        220
+      ],
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "content",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.fileName }}"
+        }
+      }
+    },
+    {
+      "id": "fac685a2-d914-4e43-8073-890455575a82",
+      "name": "Save the new page",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        4240,
+        220
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Write the new page').item.json.abs_path }}",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "c318696f-4138-4f47-a65e-dd7a55614fb1",
+      "name": "Read the existing page",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        3800,
+        420
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ '/path/to/n8n-company-brain/' + $('One thread at a time').item.json.closest_path }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "50a735df-ef4f-40ba-8eb8-227b7370f67f",
+      "name": "Page text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        4020,
+        420
+      ],
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "raw",
+        "options": {}
+      }
+    },
+    {
+      "id": "7839cae9-1f58-4c5a-bdfc-bb0e9abee394",
+      "name": "Flag it for the owner",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4240,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// Mark the existing page as needing an update. Chat and MCP answers then warn that it may be outdated.\nconst t = $('One thread at a time').item.json;\nconst note = String($('Owner reviews the draft').item.json['Note for the page owner'] || t.conflict_note || 'Contradicted in Slack #' + t.channel)\n  .replace(/[\\r\\n\"]+/g, ' ').trim() + ' (Slack #' + t.channel + ', ' + t.date + ')';\nlet raw = String($json.raw).replace(/^(needs_update|review_note):.*\\r?\\n/gm, '');\nraw = raw.replace(/^---\\r?\\n/, '---\\nneeds_update: true\\nreview_note: \"' + note + '\"\\n');\nreturn { json: { content: raw, fileName: t.closest_path.split('/').pop(), abs_path: '/path/to/n8n-company-brain/' + t.closest_path, log: 'Flagged ' + t.closest_path + ': ' + note } };"
+      }
+    },
+    {
+      "id": "47f75efa-624f-4411-bdf2-4e7c8eaa3ad9",
+      "name": "Flagged page as file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        4460,
+        420
+      ],
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "content",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.fileName }}"
+        }
+      }
+    },
+    {
+      "id": "62be94ab-e1d8-4ba8-ab73-7b8e97367a39",
+      "name": "Save the flagged page",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        4680,
+        420
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Flag it for the owner').item.json.abs_path }}",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "5d8e43b6-58be-4f65-97ce-13f86d453a97",
+      "name": "Log the decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4900,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// One line per thread in the capture log, whatever the owner decided.\nconst t = $('One thread at a time').item.json;\nconst pick = (n) => { try { return $(n).item.json.log; } catch (e) { return null; } };\nconst d = new Date();\nconst today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');\nconst log = pick('Write the new page') || pick('Flag it for the owner') || 'Discarded';\nreturn { json: { outcome: log, line: '- ' + today + ' | #' + t.channel + ' | ' + t.question + ' | ' + log + '\\n' } };"
+      }
+    },
+    {
+      "id": "1cdc8795-f221-4ded-b05c-b1594ab78c3c",
+      "name": "Log line as file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        5120,
+        300
+      ],
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "line",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "capture-log.md"
+        }
+      }
+    },
+    {
+      "id": "479b68e5-252d-4e17-8566-13fbcaf5716e",
+      "name": "Append to capture log",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        5340,
+        300
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "/path/to/n8n-company-brain/review-log/capture-log.md",
+        "dataPropertyName": "data",
+        "options": {
+          "append": true
+        }
+      }
+    },
+    {
+      "id": "908b8978-6f31-49be-a66b-ce9ae162b129",
+      "name": "Note: publish",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        680
+      ],
+      "parameters": {
+        "content": "## 4. Publish\nWhen every thread is handled, workflow 1 runs again, so agents and chat can use the new pages within minutes. The summary shows what was captured, flagged, already covered or left open.",
+        "width": 1000,
+        "height": 340,
+        "color": 6
+      }
+    },
+    {
+      "id": "e0983adb-8521-4929-ac9d-bdd99024996f",
+      "name": "Rebuild the index",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3340,
+        860
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_WORKFLOW_1_ID",
+          "cachedResultName": "Company brain 1: ingest and govern"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6e2c6ca4-a325-441e-805e-57fe47b3b871",
+      "name": "Capture summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3560,
+        860
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const get = (n) => { try { return $(n).all().map((i) => i.json); } catch (e) { return []; } };\nconst threads = get('Find answered questions');\nreturn [{ json: {\n  threads: threads.length,\n  decided_by_owner: get('Log the decision').map((x) => x.outcome),\n  already_covered: get('Read the draft').filter((x) => !x.needs_owner).map((x) => '#' + x.channel + ': ' + x.question + ' -> ' + (x.reusable ? 'already covered by ' + x.closest_path : 'not reusable')),\n  open_questions_logged: threads.filter((t) => t.kind === 'unanswered').map((t) => '#' + t.channel + ': ' + t.question),\n  ignored_chatter: threads.filter((t) => t.kind === 'chatter').length,\n} }];"
+      }
+    }
+  ],
+  "connections": {
+    "Capture now": {
+      "main": [
+        [
+          {
+            "node": "Team owners from registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every weekday at 18:00": {
+      "main": [
+        [
+          {
+            "node": "Team owners from registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Team owners from registry": {
+      "main": [
+        [
+          {
+            "node": "Read Slack export",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slack export": {
+      "main": [
+        [
+          {
+            "node": "Keep file path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep file path": {
+      "main": [
+        [
+          {
+            "node": "Extract text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text": {
+      "main": [
+        [
+          {
+            "node": "Find answered questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find answered questions": {
+      "main": [
+        [
+          {
+            "node": "What kind of thread?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What kind of thread?": {
+      "main": [
+        [
+          {
+            "node": "Closest existing page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log open questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Closest existing page",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Closest existing page": {
+      "main": [
+        [
+          {
+            "node": "Draft knowledge card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama qwen2.5 (JSON)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft knowledge card",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft knowledge card": {
+      "main": [
+        [
+          {
+            "node": "Read the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the draft": {
+      "main": [
+        [
+          {
+            "node": "Needs an owner?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs an owner?": {
+      "main": [
+        [
+          {
+            "node": "One thread at a time",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "One thread at a time": {
+      "main": [
+        [
+          {
+            "node": "Rebuild the index",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Owner reviews the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Owner reviews the draft": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Write the new page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read the existing page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the new page": {
+      "main": [
+        [
+          {
+            "node": "New page as file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New page as file": {
+      "main": [
+        [
+          {
+            "node": "Save the new page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the new page": {
+      "main": [
+        [
+          {
+            "node": "Log the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the existing page": {
+      "main": [
+        [
+          {
+            "node": "Page text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page text": {
+      "main": [
+        [
+          {
+            "node": "Flag it for the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag it for the owner": {
+      "main": [
+        [
+          {
+            "node": "Flagged page as file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flagged page as file": {
+      "main": [
+        [
+          {
+            "node": "Save the flagged page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the flagged page": {
+      "main": [
+        [
+          {
+            "node": "Log the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log the decision": {
+      "main": [
+        [
+          {
+            "node": "Log line as file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log line as file": {
+      "main": [
+        [
+          {
+            "node": "Append to capture log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to capture log": {
+      "main": [
+        [
+          {
+            "node": "One thread at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rebuild the index": {
+      "main": [
+        [
+          {
+            "node": "Capture summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveManualExecutions": true
+  }
+}

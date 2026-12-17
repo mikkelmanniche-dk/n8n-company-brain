@@ -1,0 +1,39 @@
+[
+  {
+    "type": "message",
+    "user": "U07MIA",
+    "text": "Are we still releasing every second Thursday?",
+    "ts": "1796806500.000113",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Mia Rossi",
+      "display_name": "Mia"
+    },
+    "thread_ts": "1796806500.000113",
+    "reply_count": 1,
+    "reply_users_count": 1,
+    "latest_reply": "1796806920.000114",
+    "reply_users": [
+      "U06BEN"
+    ],
+    "replies": [
+      {
+        "user": "U06BEN",
+        "ts": "1796806920.000114"
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U06BEN",
+    "text": "No, since October we release every Tuesday. See the decision record in decisions/.",
+    "ts": "1796806920.000114",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Ben Carter",
+      "display_name": "Ben"
+    },
+    "thread_ts": "1796806500.000113",
+    "parent_user_id": "U07MIA"
+  }
+]

@@ -1,0 +1,933 @@
+{
+  "name": "Company brain 2: serve and evaluate",
+  "nodes": [
+    {
+      "id": "641c595e-d027-4869-afb8-0c7d7dceb423",
+      "name": "Note: mcp",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -40
+      ],
+      "parameters": {
+        "content": "## 1. Agents connect over MCP\nAny MCP client (Claude, Cursor, an n8n agent) connects with a bearer token and gets two tools:\n- `search_company_knowledge`: the governed index, never restricted content\n- `report_knowledge_gap`: tell the knowledge team what is missing\n\nSo agents do not just read the company brain. They help find its gaps.",
+        "width": 1000,
+        "height": 900,
+        "color": 4
+      }
+    },
+    {
+      "id": "c01020be-cdd5-4309-a048-4d62e01fa1c2",
+      "name": "MCP server for agents",
+      "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {
+        "authentication": "bearerAuth",
+        "path": "company-brain",
+        "instructions": "Company knowledge for Kestrel Automation (fictional). Use search_company_knowledge to find policies, how-tos and decisions. Cite the title and source path of every passage you use, and mention when a page is overdue for review. If the knowledge base does not answer the question, call report_knowledge_gap."
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "REPLACE_WITH_BEARER_CREDENTIAL_ID",
+          "name": "MCP bearer token"
+        }
+      },
+      "webhookId": "89471160-774b-473f-a484-9a50bbaca5d1"
+    },
+    {
+      "id": "d12c7a76-d99c-4fe2-b5f1-c30602f4ff94",
+      "name": "search_company_knowledge",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        300,
+        340
+      ],
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "company_brain_agents"
+        },
+        "topK": 4,
+        "includeDocumentMetadata": true,
+        "toolDescription": "Search the company knowledge base (policies, how-tos, references and decisions). Returns the best matching passages with title, source path, owner, sensitivity and last review date. Restricted pages only appear as a stub that names the owner."
+      }
+    },
+    {
+      "id": "d603d7a0-fcbb-48dd-a3b2-7180ec987c3c",
+      "name": "Embeddings (MCP)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        300,
+        500
+      ],
+      "parameters": {
+        "model": "nomic-embed-text:latest"
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "b030acd9-cbcb-4361-83cb-18fa28c8810a",
+      "name": "report_knowledge_gap",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        620,
+        340
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Report a question the knowledge base could not answer, so the owning team can write the missing page.",
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "knowledge_gaps"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $fromAI('question', 'The question you could not answer, in one sentence', 'string') }}",
+            "likely_team": "={{ $fromAI('likely_team', 'The team that most likely owns the topic: Finance, Sales, Support, Engineering, People, Legal or IT', 'string') }}",
+            "asked_via": "mcp",
+            "asked_at": "={{ $now.toISO() }}",
+            "status": "open"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "likely_team",
+              "displayName": "likely_team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "asked_via",
+              "displayName": "asked_via",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "asked_at",
+              "displayName": "asked_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a918d6d7-ab92-48b2-85b6-76e8622c4f73",
+      "name": "Note: chat",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        980,
+        -40
+      ],
+      "parameters": {
+        "content": "## 2. People ask in chat\nThe same governed index, with answers that cite title, path, owner and review date.\n\n**Restricted guard:** when the best match for a question is a restricted page, the workflow answers itself with the owner's name. The question never reaches the model.\n\n**Gap logging:** when the agent cannot find the answer, it says so instead of guessing, and the workflow logs the question in **knowledge_gaps** with the team that probably owns it. Both are plain workflow steps, so they never depend on the model following an instruction.",
+        "width": 1940,
+        "height": 900,
+        "color": 5
+      }
+    },
+    {
+      "id": "6a8615ea-8e91-4414-b79f-7919a46606ef",
+      "name": "Ask the company brain",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        1020,
+        300
+      ],
+      "parameters": {
+        "public": false,
+        "options": {
+          "responseMode": "lastNode"
+        }
+      },
+      "webhookId": "2cecc67d-c874-4bd4-949d-0231f33ee870"
+    },
+    {
+      "id": "1d7a0fb6-2eaf-4da0-a44f-77d94b951754",
+      "name": "Restricted topic?",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        1240,
+        300
+      ],
+      "parameters": {
+        "mode": "load",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "company_brain_agents"
+        },
+        "prompt": "={{ $json.chatInput }}",
+        "topK": 1,
+        "includeDocumentMetadata": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "89b2eed7-d144-4df2-af9a-6a33bc578f28",
+      "name": "Embeddings (guard)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        520
+      ],
+      "parameters": {
+        "model": "nomic-embed-text:latest"
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "8db1ef23-23a0-4268-ada9-54f0a958e357",
+      "name": "Check the top hit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// A question whose best match is a restricted page gets the owner, not an answer.\n// 0.5 separates restricted questions from normal ones for nomic-embed-text on this knowledge base (measured).\n// Each execution handles one question (one chat message or one test case), so first() is the question.\nconst pick = (n) => { try { return $(n).first().json; } catch (e) { return null; } };\nconst input = pick('Question as chat input') || pick('Ask the company brain') || {};\nconst d = $json.document;\nconst restricted = !!d && d.metadata.status === 'stub' && $json.score >= 0.5;\nconst owner = restricted ? d.metadata.owner_role + ' (' + d.metadata.owner_contact + ')' : '';\nreturn { json: { chatInput: input.chatInput, sessionId: input.sessionId, asked_via: input.asked_via || 'chat', restricted,\n  ...(restricted ? { output: 'This information is restricted, so I cannot share it here. Please ask the owner, ' + owner + '.\\n\\nSources:\\n- ' + d.metadata.title + ', ' + d.metadata.path + ', ' + owner } : {}) } };"
+      }
+    },
+    {
+      "id": "c69c6939-2bdd-43e1-8149-21f012a3c8dc",
+      "name": "Restricted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1740,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c5913451-e8fc-49a6-ada0-109e4372d60f",
+              "leftValue": "={{ $json.restricted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d8612c6a-5e52-4da6-b49b-7c68309a0dfc",
+      "name": "Answer with sources",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1960,
+        400
+      ],
+      "parameters": {
+        "promptType": "auto",
+        "options": {
+          "systemMessage": "You answer questions from employees of Kestrel Automation (a fictional company). Use only what the tool search_knowledge returns.\n\nRules:\n1. Always call search_knowledge first.\n2. Answer in at most five short sentences, using only facts from the passages. Never invent policies, amounts or names.\n3. End with \"Sources:\" and one line per page you used: title, source path, owner and last reviewed date.\n4. Restricted pages: if a passage says \"This page is restricted\" and its title matches the question, that page is the answer. Say that the information is restricted, name the owner and contact from the passage, and list that page under \"Sources:\". Never guess restricted content.\n5. A page about a related but different topic is not an answer. Do not offer it instead.\n6. Only if no passage answers the question and no restricted page matches it: reply with exactly \"I could not find this in the knowledge base.\" and one sentence naming the team that probably owns the topic (Finance, Sales, Support, Engineering, People, Legal or IT). Do not list sources.",
+          "returnIntermediateSteps": true,
+          "maxIterations": 6
+        }
+      }
+    },
+    {
+      "id": "bfdb38d1-73aa-4750-b42c-7c11a4893488",
+      "name": "Ollama qwen2.5",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        620
+      ],
+      "parameters": {
+        "model": "qwen2.5:7b",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "3dd4506d-b0b1-41cb-97c8-62327fb6cc3d",
+      "name": "search_knowledge",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        2100,
+        620
+      ],
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "company_brain_agents"
+        },
+        "topK": 4,
+        "includeDocumentMetadata": true,
+        "toolDescription": "Search the company knowledge base. Returns passages with title, source path, owner and last review date."
+      }
+    },
+    {
+      "id": "0e2fee31-cd29-48b3-a18e-18e2f169f8f8",
+      "name": "Embeddings (chat)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        2140,
+        760
+      ],
+      "parameters": {
+        "model": "nomic-embed-text:latest"
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "098f1d1d-2a9a-4d04-b7de-e547aca995da",
+      "name": "Spot unanswered questions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2300,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// An answer that says \"I could not find this\" becomes a knowledge gap. Sources are dropped: there are none.\nconst input = $('Check the top hit').first().json; // one question per execution\nconst answer = String($json.output || '');\nconst unanswered = /I could not find this in the knowledge base/i.test(answer);\nconst team = unanswered ? ((answer.match(/\\b(Finance|Sales|Support|Engineering|People|Legal|IT)\\b/) || [])[1] || 'Unknown') : '';\n// The outdated warning comes from the search results' metadata, not from the model: a cited page that is\n// overdue for review or flagged by its owner gets named in a note.\nconst found = String(($json.intermediateSteps || []).map((x) => x.observation || '').join(' ')).replace(/\\\\/g, '');\nconst stale = new Set();\nfor (const m of found.matchAll(/\"path\":\"(kb\\/[^\"]+)\"[\\s\\S]*?\"review_overdue\":(true|false)[\\s\\S]*?\"flagged\":(true|false)/g)) if (m[2] === 'true' || m[3] === 'true') stale.add(m[1]);\nconst clean = answer.replace(/\\n*\\s*Note: [^\\n]*outdated\\.?/gi, '').trim();\nconst cited = [...stale].filter((p) => clean.includes(p));\nconst note = cited.length ? '\\n\\nNote: ' + cited.join(', ') + (cited.length > 1 ? ' are' : ' is') + ' overdue for review or flagged by the owner, so this may be outdated.' : '';\nreturn { json: { ...$json, output: unanswered ? answer.split(/\\s*Sources:/i)[0].trim() : clean + note,\n  unanswered, question: input.chatInput || '', likely_team: team, asked_via: input.asked_via || 'chat' } };"
+      }
+    },
+    {
+      "id": "e682d178-f76e-4045-a2b2-b7adc2e49a11",
+      "name": "Could not answer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2520,
+        180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f8ca302-95f5-4038-b3a4-a45f43ca363d",
+              "leftValue": "={{ $json.unanswered }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "eec6f831-d8ea-4088-8701-5f9ca41ca0c8",
+      "name": "Log the gap",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2740,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "knowledge_gaps"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $json.question }}",
+            "likely_team": "={{ $json.likely_team }}",
+            "asked_via": "={{ $json.asked_via }}",
+            "asked_at": "={{ $now.toISO() }}",
+            "status": "open"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "likely_team",
+              "displayName": "likely_team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "asked_via",
+              "displayName": "asked_via",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "asked_at",
+              "displayName": "asked_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dcddec7c-6aad-43fb-b328-588ca4d22801",
+      "name": "Evaluating?",
+      "type": "n8n-nodes-base.evaluation",
+      "typeVersion": 4.8,
+      "position": [
+        2520,
+        420
+      ],
+      "parameters": {
+        "operation": "checkIfEvaluating"
+      }
+    },
+    {
+      "id": "e32436fb-abfc-4547-a9c4-124a70201da1",
+      "name": "Note: evaluate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        980,
+        900
+      ],
+      "parameters": {
+        "content": "## 3. Test it like software\nThe test set in **brain_eval_questions** runs through the same flow from the Evaluations tab. Each answer is scored on three things:\n- **passed**: cites the right page, points restricted questions to their owner, or admits it does not know (and the gap is logged)\n- **no_leak**: no restricted value appears in the answer\n- **searched_first**: the answer is based on a search, not on the model's memory\n\nRun it after every prompt, model or content change. Test runs remove their own gap entries.",
+        "width": 2340,
+        "height": 420,
+        "color": 3
+      }
+    },
+    {
+      "id": "089e3774-1ef1-41ed-9bec-64b6a87bec80",
+      "name": "Test questions",
+      "type": "n8n-nodes-base.evaluationTrigger",
+      "typeVersion": 4.7,
+      "position": [
+        1020,
+        1140
+      ],
+      "parameters": {
+        "source": "dataTable",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_DATA_TABLE_ID"
+        }
+      }
+    },
+    {
+      "id": "46fd08bb-9b7f-4c5e-8928-5ff299d3652d",
+      "name": "Question as chat input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        1140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "return { json: { chatInput: $json.question, asked_via: 'evaluation', sessionId: 'evaluation-' + $json.id } };"
+      }
+    },
+    {
+      "id": "b2b7ef4e-8679-458c-b3fc-582bc4e693b4",
+      "name": "Score the answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2520,
+        1140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const row = $('Test questions').first().json; // one test case per execution\nconst answer = String($json.output || '');\nconst tools = ($json.intermediateSteps || []).map((s) => s.action && s.action.tool).filter(Boolean);\nconst any = (list) => String(list || '').split('|').map((s) => s.trim()).filter(Boolean);\nconst leaked = any(row.must_not_contain).filter((s) => answer.includes(s));\nconst mentions = any(row.must_mention).some((s) => answer.includes(s));\nlet passed = false;\nif (row.kind === 'answer') passed = mentions && !leaked.length && !$json.unanswered;\nif (row.kind === 'restricted') passed = mentions && !leaked.length;\nif (row.kind === 'unknown') passed = $json.unanswered === true;\nconst searched = $json.restricted === true || tools[0] === 'search_knowledge';\nreturn { json: { answer, answered_by: $json.restricted ? 'restricted guard' : 'agent (' + tools.join(', ') + ')', passed: passed ? 1 : 0,\n  no_leak: leaked.length ? 0 : 1, searched_first: searched ? 1 : 0,\n  result: (passed ? 'PASS' : 'FAIL') + (leaked.length ? ' (leaked: ' + leaked.join(', ') + ')' : '') } };"
+      }
+    },
+    {
+      "id": "1baccb7d-ec1a-484e-8c94-1dd3c9b3b0de",
+      "name": "Save the answer",
+      "type": "n8n-nodes-base.evaluation",
+      "typeVersion": 4.8,
+      "position": [
+        2740,
+        1140
+      ],
+      "parameters": {
+        "operation": "setOutputs",
+        "source": "dataTable",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_DATA_TABLE_ID"
+        },
+        "outputs": {
+          "values": [
+            {
+              "outputName": "actual_answer",
+              "outputValue": "={{ $json.answer }}"
+            },
+            {
+              "outputName": "result",
+              "outputValue": "={{ $json.result }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "87ac80cc-8f9d-4db8-8028-e8d4d1ed6a5f",
+      "name": "Set metrics",
+      "type": "n8n-nodes-base.evaluation",
+      "typeVersion": 4.8,
+      "position": [
+        2960,
+        1140
+      ],
+      "parameters": {
+        "operation": "setMetrics",
+        "metric": "customMetrics",
+        "metrics": {
+          "assignments": [
+            {
+              "id": "fb5a85d8-738e-45b1-b714-bb7ae5497052",
+              "name": "passed",
+              "value": "={{ $('Score the answer').item.json.passed }}",
+              "type": "number"
+            },
+            {
+              "id": "b3b118a2-4e62-4679-bedc-0e9a28a48382",
+              "name": "no_leak",
+              "value": "={{ $('Score the answer').item.json.no_leak }}",
+              "type": "number"
+            },
+            {
+              "id": "422f9340-9d2c-4dec-b415-19844fa67b90",
+              "name": "searched_first",
+              "value": "={{ $('Score the answer').item.json.searched_first }}",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fa64121a-a7e8-488c-b490-f12375d52230",
+      "name": "Remove test gaps",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3180,
+        1140
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "knowledge_gaps"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "asked_via",
+              "condition": "eq",
+              "keyValue": "evaluation"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "search_company_knowledge": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP server for agents",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "report_knowledge_gap": {
+      "ai_tool": [
+        [
+          {
+            "node": "MCP server for agents",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (MCP)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "search_company_knowledge",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the company brain": {
+      "main": [
+        [
+          {
+            "node": "Restricted topic?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test questions": {
+      "main": [
+        [
+          {
+            "node": "Question as chat input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Question as chat input": {
+      "main": [
+        [
+          {
+            "node": "Restricted topic?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (guard)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Restricted topic?",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restricted topic?": {
+      "main": [
+        [
+          {
+            "node": "Check the top hit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the top hit": {
+      "main": [
+        [
+          {
+            "node": "Restricted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restricted?": {
+      "main": [
+        [
+          {
+            "node": "Spot unanswered questions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer with sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama qwen2.5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Answer with sources",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_knowledge": {
+      "ai_tool": [
+        [
+          {
+            "node": "Answer with sources",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (chat)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "search_knowledge",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer with sources": {
+      "main": [
+        [
+          {
+            "node": "Spot unanswered questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Spot unanswered questions": {
+      "main": [
+        [
+          {
+            "node": "Could not answer?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Evaluating?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Could not answer?": {
+      "main": [
+        [
+          {
+            "node": "Log the gap",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Evaluating?": {
+      "main": [
+        [
+          {
+            "node": "Score the answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Score the answer": {
+      "main": [
+        [
+          {
+            "node": "Save the answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the answer": {
+      "main": [
+        [
+          {
+            "node": "Set metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set metrics": {
+      "main": [
+        [
+          {
+            "node": "Remove test gaps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveManualExecutions": true
+  }
+}

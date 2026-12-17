@@ -1,0 +1,613 @@
+{
+  "name": "Company brain 4: keep it fresh",
+  "nodes": [
+    {
+      "id": "8ee82f3f-71b5-4dfb-ba99-662bc149480b",
+      "name": "Note: find",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -60
+      ],
+      "parameters": {
+        "content": "## 1. Find pages that need attention\nEvery Monday: pages past their review interval, pages without an owner and pages an owner has flagged.\n\nRestricted pages are reviewed too, but their content is never sent to the model.",
+        "width": 1180,
+        "height": 660,
+        "color": 7
+      }
+    },
+    {
+      "id": "e775bba1-8ad2-4035-a57f-5d6312782d80",
+      "name": "Run review now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "659a6e6a-33ce-4cf2-bbbc-91cbed5551ef",
+      "name": "Every Monday at 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        360
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e25e694f-eff6-4aa0-a0ca-eafc34827742",
+      "name": "Read kb pages",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        270
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/path/to/n8n-company-brain/kb/**/*.md",
+        "options": {}
+      }
+    },
+    {
+      "id": "369305af-acd1-49fd-981b-4cd0e25cad23",
+      "name": "Keep file path",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        270
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Keep each file's path, so answers and edits can point back to the right page.\nreturn $input.all().map((item) => {\n  const b = item.binary.data;\n  const dir = (b.directory || '').replace(/\\\\/g, '/');\n  return { json: { path: dir ? dir + '/' + b.fileName : b.fileName }, binary: item.binary };\n});"
+      }
+    },
+    {
+      "id": "2a47132b-e485-4aea-9eb4-1d2d94035435",
+      "name": "Extract text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        270
+      ],
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "raw",
+        "options": {
+          "keepSource": "json"
+        }
+      }
+    },
+    {
+      "id": "8a2ad935-a22b-4308-8a75-d86ad7dd4b32",
+      "name": "Find pages that need review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        270
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function parse(raw) {\n  const m = raw.match(/^---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n?([\\s\\S]*)$/);\n  if (!m) return { meta: {}, body: raw };\n  const meta = {};\n  for (const line of m[1].split(/\\r?\\n/)) {\n    const mm = line.match(/^([A-Za-z_]+):\\s*(.*)$/);\n    if (!mm) continue;\n    let v = mm[2].trim();\n    if (v.startsWith('[') && v.endsWith(']')) v = v.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean);\n    else v = v.replace(/^\"(.*)\"$/, '$1');\n    meta[mm[1]] = v;\n  }\n  return { meta, body: m[2].trim() };\n}\nconst REQUIRED = ['title', 'team', 'owner_role', 'owner_contact', 'sensitivity', 'doc_type', 'last_reviewed', 'review_every_days'];\nconst DAY = 86400000;\nfunction page(item) {\n  const raw = item.json.raw || '';\n  const { meta, body } = parse(raw);\n  const missing = REQUIRED.filter((k) => !meta[k]);\n  const reviewed = meta.last_reviewed ? new Date(meta.last_reviewed) : null;\n  const ageDays = reviewed ? Math.floor((Date.now() - reviewed) / DAY) : null;\n  const every = Number(meta.review_every_days || 0);\n  const overdue = !reviewed || !every || ageDays > every;\n  const absPath = String(item.json.path || '').replace(/\\\\/g, '/');\n  const path = absPath.replace(/^.*\\/kb\\//, 'kb/');\n  return { raw, meta, body, missing, ageDays, every, overdue, flagged: meta.needs_update === 'true', absPath, path };\n}\nconst due = [];\nfor (const item of $input.all()) {\n  const p = page(item);\n  let reason = '';\n  if (!p.meta.owner_role || !p.meta.owner_contact) reason = 'No owner';\n  else if (p.flagged) reason = 'Flagged: ' + (p.meta.review_note || 'needs an update');\n  else if (p.overdue) reason = 'Review overdue by ' + (p.ageDays - p.every) + ' days';\n  if (!reason) continue;\n  due.push({ json: {\n    title: p.meta.title || p.path, path: p.path, abs_path: p.absPath, owner_role: p.meta.owner_role || '(no owner)',\n    owner_contact: p.meta.owner_contact || 'knowledge-team@example.com', last_reviewed: p.meta.last_reviewed || 'never',\n    reason, raw: p.raw,\n    body: p.meta.sensitivity === 'restricted' ? '(Restricted page: the content is not sent to the model.)' : p.body,\n  } });\n}\nreturn due;"
+      }
+    },
+    {
+      "id": "d2491f7c-9180-4d45-832b-7893a15a13b6",
+      "name": "Note: ask",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -60
+      ],
+      "parameters": {
+        "content": "## 2. Ask the owner\nThe model drafts what is most likely outdated, so the owner does not start from a blank page. The owner answers in a two-field form.\n\nIn production, send the form link with Slack or Gmail \"Send and wait for response\". Here the link is in the output of \"Review request\".",
+        "width": 1180,
+        "height": 660,
+        "color": 4
+      }
+    },
+    {
+      "id": "fd908764-9306-4ed4-b18b-58c55811728a",
+      "name": "One page at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1160,
+        270
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "85cb08cd-2322-4133-95d5-3a2fcc0d0ba1",
+      "name": "Draft review note",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1400,
+        180
+      ],
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": false,
+        "text": "=You help the owner of an internal company page decide whether it is still correct.\n\nPage: {{ $json.title }} ({{ $json.path }})\nOwner: {{ $json.owner_role }}\nLast reviewed: {{ $json.last_reviewed }}\nWhy it needs attention: {{ $json.reason }}\n\nPage content:\n{{ $json.body }}\n\nWrite two short parts in plain text (no Markdown, no bold), with no introduction:\n\"Likely outdated:\" followed by at most three bullet points about rules, amounts, dates or processes in the page that most often change, each with a short reason.\n\"Questions for the owner:\" followed by two short questions."
+      }
+    },
+    {
+      "id": "7897d0eb-9dcd-4dff-898c-3588e955338d",
+      "name": "Ollama qwen2.5",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        380
+      ],
+      "parameters": {
+        "model": "qwen2.5:7b",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "d3d69c0c-c9d7-4be3-99a7-add5c10a2d38",
+      "name": "Review request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// The page, the AI draft and the form link. In production this goes to the owner by Slack or email.\nconst p = $('One page at a time').item.json;\nconst note = String($json.text || '').trim();\nreturn { json: { ...p, ai_note: note,\n  request: 'To: ' + p.owner_contact + ' (' + p.owner_role + ')\\nSubject: Please review \"' + p.title + '\"\\n\\n' + note + '\\n\\nAnswer here: ' + $execution.resumeFormUrl } };"
+      }
+    },
+    {
+      "id": "675f5318-62a2-4dbf-8eba-20fefa343199",
+      "name": "Owner answers",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        1900,
+        180
+      ],
+      "parameters": {
+        "resume": "form",
+        "formTitle": "=Review: {{ $json.title }}",
+        "formDescription": "=Owner: {{ $json.owner_role }} · last reviewed {{ $json.last_reviewed }} · {{ $json.reason }}\n\n{{ $json.ai_note }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Is this page still correct?",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Still correct"
+                  },
+                  {
+                    "option": "Needs an update"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Note for the team",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 7,
+        "resumeUnit": "days",
+        "options": {}
+      },
+      "webhookId": "65499542-7c3b-4db1-9c92-0708e8b5d65d"
+    },
+    {
+      "id": "344b6b5e-414f-40f5-bdbd-9005eae7c782",
+      "name": "Note: write back",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2300,
+        -60
+      ],
+      "parameters": {
+        "content": "## 3. Write the answer back\n\"Still correct\" sets `last_reviewed` to today and clears any flag. \"Needs an update\" flags the page with the owner's note, so chat and MCP answers warn that it may be outdated. Every answer is appended to `review-log/review-log.md`, and workflow 1 rebuilds the index when all pages are done.",
+        "width": 1180,
+        "height": 660,
+        "color": 6
+      }
+    },
+    {
+      "id": "c72be164-80a1-4501-bf7d-216e50819e66",
+      "name": "Update page header",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const p = $('Review request').item.json;\nconst answer = $json['Is this page still correct?'] || 'No answer within 7 days';\nconst note = String($json['Note for the team'] || '').replace(/[\\r\\n\"]+/g, ' ').trim();\nconst d = new Date();\nconst today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');\nlet raw = p.raw;\nif (answer === 'Still correct') raw = raw.replace(/^(needs_update|review_note):.*\\r?\\n/gm, '').replace(/^last_reviewed:.*$/m, 'last_reviewed: ' + today);\nif (answer === 'Needs an update') raw = raw.replace(/^(needs_update|review_note):.*\\r?\\n/gm, '').replace(/^---\\r?\\n/, '---\\nneeds_update: true\\nreview_note: \"' + note + '\"\\n');\nreturn { json: { content: raw, fileName: p.abs_path.split('/').pop(), abs_path: p.abs_path,\n  log_line: '- ' + today + ' | ' + p.path + ' | ' + p.owner_role + ' | ' + answer + (note ? ' | ' + note : '') + '\\n' } };"
+      }
+    },
+    {
+      "id": "66bdfe37-0830-4565-b08a-0303949d6e79",
+      "name": "Page as file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2560,
+        180
+      ],
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "content",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.fileName }}"
+        }
+      }
+    },
+    {
+      "id": "917558c5-8155-4579-a763-a331eafd22b7",
+      "name": "Save page",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        2780,
+        180
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Update page header').item.json.abs_path }}",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "1547e474-6579-44cd-8943-ee52feb80684",
+      "name": "Log line",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "return { json: { log_line: $('Update page header').item.json.log_line } };"
+      }
+    },
+    {
+      "id": "d02c5558-45c0-4287-85a7-ce881199e13d",
+      "name": "Log line as file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3220,
+        180
+      ],
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "log_line",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "review-log.md"
+        }
+      }
+    },
+    {
+      "id": "b484b20a-800e-4be8-b0fc-258bd946a90f",
+      "name": "Append to review log",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        3220,
+        380
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "/path/to/n8n-company-brain/review-log/review-log.md",
+        "dataPropertyName": "data",
+        "options": {
+          "append": true
+        }
+      }
+    },
+    {
+      "id": "4dfc285a-5a17-4de5-b899-f815698dfe3e",
+      "name": "Review summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        440
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Runs once every page has been handled.\nlet done = [];\ntry { done = $('Update page header').all().map((i) => i.json.log_line.trim()); } catch (e) {}\nreturn [{ json: { pages_reviewed: done.length, log: done } }];"
+      }
+    },
+    {
+      "id": "d8805def-fbe0-4637-97d4-f45ea6c60aca",
+      "name": "Rebuild the index",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        440
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_WORKFLOW_1_ID",
+          "cachedResultName": "Company brain 1: ingest and govern"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Run review now": {
+      "main": [
+        [
+          {
+            "node": "Read kb pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Monday at 08:00": {
+      "main": [
+        [
+          {
+            "node": "Read kb pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read kb pages": {
+      "main": [
+        [
+          {
+            "node": "Keep file path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep file path": {
+      "main": [
+        [
+          {
+            "node": "Extract text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text": {
+      "main": [
+        [
+          {
+            "node": "Find pages that need review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find pages that need review": {
+      "main": [
+        [
+          {
+            "node": "One page at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One page at a time": {
+      "main": [
+        [
+          {
+            "node": "Review summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Draft review note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama qwen2.5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft review note",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft review note": {
+      "main": [
+        [
+          {
+            "node": "Review request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review request": {
+      "main": [
+        [
+          {
+            "node": "Owner answers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Owner answers": {
+      "main": [
+        [
+          {
+            "node": "Update page header",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update page header": {
+      "main": [
+        [
+          {
+            "node": "Page as file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page as file": {
+      "main": [
+        [
+          {
+            "node": "Save page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save page": {
+      "main": [
+        [
+          {
+            "node": "Log line",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log line": {
+      "main": [
+        [
+          {
+            "node": "Log line as file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log line as file": {
+      "main": [
+        [
+          {
+            "node": "Append to review log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to review log": {
+      "main": [
+        [
+          {
+            "node": "One page at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review summary": {
+      "main": [
+        [
+          {
+            "node": "Rebuild the index",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveManualExecutions": true
+  }
+}

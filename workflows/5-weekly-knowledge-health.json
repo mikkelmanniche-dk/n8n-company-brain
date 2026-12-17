@@ -1,0 +1,599 @@
+{
+  "name": "Company brain 5: weekly knowledge health",
+  "nodes": [
+    {
+      "id": "229356ac-df1a-486c-b745-f2d5e596b186",
+      "name": "Note: collect",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        60
+      ],
+      "parameters": {
+        "content": "## 1. Collect the facts\nThe registry (every page, owner, status), the open questions from chat, MCP and Slack, and the pages agents can read.",
+        "width": 1840,
+        "height": 560,
+        "color": 7
+      }
+    },
+    {
+      "id": "facea337-8d08-4a67-9264-f897a5cc5755",
+      "name": "Write the report now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "31d8575c-6541-446a-9f64-4bcc673deabd",
+      "name": "Every Monday at 07:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        480
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "26c5ae39-4bae-4504-86bd-a998c0abf311",
+      "name": "Registry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "knowledge_registry"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a6769953-e445-4cac-b4ec-4f8439c0f726",
+      "name": "Open questions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "knowledge_gaps"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "open"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "c70cbfdf-da42-4395-9864-edf053bfd909",
+      "name": "Read kb pages",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        400
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/path/to/n8n-company-brain/kb/**/*.md",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e1687db0-09ea-44a7-a005-ed63807e2400",
+      "name": "Keep file path",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Keep each file's path, so answers and edits can point back to the right page.\nreturn $input.all().map((item) => {\n  const b = item.binary.data;\n  const dir = (b.directory || '').replace(/\\\\/g, '/');\n  return { json: { path: dir ? dir + '/' + b.fileName : b.fileName }, binary: item.binary };\n});"
+      }
+    },
+    {
+      "id": "6e14dbc3-4fa3-4a18-ac41-dd8655166ff9",
+      "name": "Extract text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        400
+      ],
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "raw",
+        "options": {
+          "keepSource": "json"
+        }
+      }
+    },
+    {
+      "id": "d8893f80-493c-433e-b024-7544d8ee3023",
+      "name": "Pages agents can read",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function parse(raw) {\n  const m = raw.match(/^---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n?([\\s\\S]*)$/);\n  if (!m) return { meta: {}, body: raw };\n  const meta = {};\n  for (const line of m[1].split(/\\r?\\n/)) {\n    const mm = line.match(/^([A-Za-z_]+):\\s*(.*)$/);\n    if (!mm) continue;\n    let v = mm[2].trim();\n    if (v.startsWith('[') && v.endsWith(']')) v = v.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean);\n    else v = v.replace(/^\"(.*)\"$/, '$1');\n    meta[mm[1]] = v;\n  }\n  return { meta, body: m[2].trim() };\n}\nconst REQUIRED = ['title', 'team', 'owner_role', 'owner_contact', 'sensitivity', 'doc_type', 'last_reviewed', 'review_every_days'];\nconst DAY = 86400000;\nfunction page(item) {\n  const raw = item.json.raw || '';\n  const { meta, body } = parse(raw);\n  const missing = REQUIRED.filter((k) => !meta[k]);\n  const reviewed = meta.last_reviewed ? new Date(meta.last_reviewed) : null;\n  const ageDays = reviewed ? Math.floor((Date.now() - reviewed) / DAY) : null;\n  const every = Number(meta.review_every_days || 0);\n  const overdue = !reviewed || !every || ageDays > every;\n  const absPath = String(item.json.path || '').replace(/\\\\/g, '/');\n  const path = absPath.replace(/^.*\\/kb\\//, 'kb/');\n  return { raw, meta, body, missing, ageDays, every, overdue, flagged: meta.needs_update === 'true', absPath, path };\n}\n// Only governed, non-restricted pages take part in the conflict scan.\nreturn $input.all().map(page)\n  .filter((p) => !p.missing.length && ['public', 'internal'].includes(p.meta.sensitivity))\n  .map((p) => ({ json: { path: p.path, title: p.meta.title, owner_role: p.meta.owner_role, body: p.body } }));"
+      }
+    },
+    {
+      "id": "e43e473a-2e81-4689-8176-c9e944823d64",
+      "name": "Note: conflicts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        60
+      ],
+      "parameters": {
+        "content": "## 2. Find pages that contradict each other\nFor every page, the most similar passages from *other* pages are pulled from the index. The model lists the concrete values in each close pair (amounts, limits, days, times). A difference only counts when both source lines are about the same thing and the numbers differ, which is checked in code.\n\nTwo teams documenting the same process differently is one of the most common reasons people stop trusting a knowledge base.",
+        "width": 1560,
+        "height": 560,
+        "color": 3
+      }
+    },
+    {
+      "id": "22527899-35c5-4c87-9f9b-730728d969ae",
+      "name": "Similar passages",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        1800,
+        300
+      ],
+      "parameters": {
+        "mode": "load",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "id",
+          "value": "company_brain_agents"
+        },
+        "prompt": "={{ $json.title + '\\n' + $json.body.slice(0, 600) }}",
+        "topK": 4,
+        "includeDocumentMetadata": true
+      }
+    },
+    {
+      "id": "6395a48b-a85d-4ff4-a1ed-12caa45ee21a",
+      "name": "Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        500
+      ],
+      "parameters": {
+        "model": "nomic-embed-text:latest"
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "df44752e-0142-4d8a-aba9-91f6ed5ebc2c",
+      "name": "Close pairs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Pair each page with similar passages from other pages. Each pair is checked once.\nconst MIN_SCORE = 0.68; // nomic-embed-text: related pages score about 0.7 and up\nconst pairs = {};\nfor (const item of $input.all()) {\n  const page = $('Pages agents can read').itemMatching(item.pairedItem.item).json;\n  const d = item.json.document;\n  if (!d || d.metadata.path === page.path || d.metadata.status === 'stub' || item.json.score < MIN_SCORE) continue;\n  const key = [page.path, d.metadata.path].sort().join(' <> ');\n  if (!pairs[key] || pairs[key].score < item.json.score) {\n    pairs[key] = { key, score: Math.round(item.json.score * 1000) / 1000, a_path: page.path, a_title: page.title, a_owner: page.owner_role, a_text: page.body,\n      b_path: d.metadata.path, b_title: d.metadata.title, b_owner: d.metadata.owner_role, b_text: d.pageContent.replace(/^[\\s\\S]*?\\n\\n/, '') };\n  }\n}\nconst list = Object.values(pairs).sort((x, y) => y.score - x.score).slice(0, 6);\nreturn list.length ? list.map((json) => ({ json })) : [{ json: { none: true } }];"
+      }
+    },
+    {
+      "id": "e06eb3e1-4ed5-4e60-9489-37b976740669",
+      "name": "Any pairs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2300,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cafc2434-1911-476d-a8bb-a6614095d2f9",
+              "leftValue": "={{ $json.a_path }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a310e576-f17c-4035-8463-2ace58bb98b7",
+      "name": "Check for contradictions",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2520,
+        220
+      ],
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": false,
+        "text": "=You compare two internal company pages and look for contradictions.\n\nPage A ({{ $json.a_path }}):\n{{ $json.a_text }}\n\nPage B ({{ $json.b_path }}):\n{{ $json.b_text }}\n\nStep 1: list every concrete value in page A (amounts, limits, numbers of days, hours or minutes, weekdays) and what it applies to.\nStep 2: for each one, check whether page B gives a different value for the same thing.\nA contradiction is when both pages give a value for the same thing and the values differ, for example \"up to EUR 45 per day\" and \"up to EUR 60 per day\" for the same allowance.\n\nReply with JSON only:\n{\"checks\": [{\"thing\": \"...\", \"a_says\": \"...\", \"b_says\": \"... or not mentioned\"}], \"contradiction\": true or false, \"fact\": \"the thing they disagree on, or empty\", \"a_says\": \"...\", \"b_says\": \"...\"}"
+      }
+    },
+    {
+      "id": "0fbce282-3791-46bc-ba7f-cf5bfa76a685",
+      "name": "Ollama qwen2.5 (JSON)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2520,
+        420
+      ],
+      "parameters": {
+        "model": "qwen2.5:7b",
+        "options": {
+          "temperature": 0,
+          "format": "json"
+        }
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "REPLACE_WITH_OLLAMA_CREDENTIAL_ID",
+          "name": "Ollama (local)"
+        }
+      }
+    },
+    {
+      "id": "f787ef64-ad95-469f-b79f-56d1567a5f98",
+      "name": "Read the verdicts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// The model lists candidate facts. A candidate only counts when the two source lines are about the same\n// thing (at least 40 % of their words in common) and give different numbers. This keeps out look-alikes such as\n// a meal allowance next to a co-working allowance, which a small model often confuses.\nconst STOP = new Set('the a an and or to of in on for with up per day days eur is are be you your can within while this that only at by it as from if'.split(' '));\nconst words = (l) => new Set(String(l).toLowerCase().replace(/\\d+(?:[.,]\\d+)?/g, ' ').split(/[^a-z0-9-]+/).filter((w) => w.length > 1 && !STOP.has(w)));\nconst overlap = (x, y) => { const A = words(x), B = words(y); const both = [...A].filter((w) => B.has(w)).length; return both / (new Set([...A, ...B]).size || 1); };\nconst nums = (x) => (String(x).match(/\\d+(?:[.,]\\d+)?/g) || []).join(' ');\nconst lineWith = (text, said) => { const n = (String(said).match(/\\d+(?:[.,]\\d+)?/) || [''])[0]; const l = String(text).split('\\n').find((x) => n && x.includes(n)); return (l || String(said)).replace(/^[-\\d.\\s]+/, '').trim(); };\nreturn $input.all().map((item, i) => {\n  const pair = $('Close pairs').itemMatching(i).json;\n  let v = item.json; // JSON mode: the answer arrives as fields (older versions put it in \"text\")\n  if (typeof v.text === 'string') { try { v = JSON.parse(v.text); } catch (e) { v = {}; } }\n  const found = (v.checks || [])\n    .filter((c) => c.b_says && !/not mentioned/i.test(c.b_says) && nums(c.a_says) && nums(c.b_says) && nums(c.a_says) !== nums(c.b_says))\n    .map((c) => ({ fact: c.thing, a_says: lineWith(pair.a_text, c.a_says), b_says: lineWith(pair.b_text, c.b_says) }))\n    .map((c) => ({ ...c, overlap: Math.round(overlap(c.a_says, c.b_says) * 100) / 100 }))\n    .filter((c) => c.overlap >= 0.4);\n  return { json: { ...pair, contradiction: found.length > 0, ...(found[0] || { fact: '', a_says: '', b_says: '' }), candidates: (v.checks || []).length } };\n});"
+      }
+    },
+    {
+      "id": "6f4b2701-c894-4154-a4c0-11138eeb1703",
+      "name": "Note: report",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3300,
+        60
+      ],
+      "parameters": {
+        "content": "## 3. Write the report\nA health score, a table per team, the conflicts, the open questions and the top actions with an owner each. Saved to `reports/`.\n\nIn production, post it to a Slack channel or email it to the team leads every Monday.",
+        "width": 900,
+        "height": 560,
+        "color": 6
+      }
+    },
+    {
+      "id": "7b01347f-3e5d-4c7e-a764-034b98f7a50a",
+      "name": "Write the report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const d = new Date();\nconst today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');\nconst reg = $('Registry').all().map((i) => i.json).filter((r) => r.path);\nconst gaps = $('Open questions').all().map((i) => i.json).filter((g) => g.question && g.asked_via !== 'evaluation');\nlet verdicts = [];\ntry { verdicts = $('Read the verdicts').all().map((i) => i.json); } catch (e) { verdicts = []; }\nconst conflicts = verdicts.filter((v) => v.contradiction);\nconst healthy = reg.filter((r) => r.owner_role && !r.review_overdue && !r.flagged).length;\nconst score = reg.length ? Math.round((healthy / reg.length) * 100) : 0;\nconst teams = [...new Set(reg.map((r) => r.team || '(none)').concat(gaps.map((g) => g.likely_team || '(none)')))].sort();\nconst row = (t) => {\n  const r = reg.filter((x) => (x.team || '(none)') === t);\n  return '| ' + t + ' | ' + r.length + ' | ' + r.filter((x) => x.status !== 'excluded').length + ' | ' + r.filter((x) => x.review_overdue).length + ' | ' +\n    r.filter((x) => x.flagged).length + ' | ' + r.filter((x) => !x.owner_role).length + ' | ' + gaps.filter((g) => (g.likely_team || '(none)') === t).length + ' |';\n};\nconst actions = [];\nfor (const r of reg.filter((x) => !x.owner_role)) actions.push('Assign an owner to **' + r.path + '**: agents cannot use it until someone owns it.');\nfor (const c of conflicts) actions.push('Resolve the conflict on **' + c.fact + '** between ' + c.a_path + ' (' + c.a_owner + ') and ' + c.b_path + ' (' + c.b_owner + ').');\nfor (const r of reg.filter((x) => x.flagged)) actions.push(r.owner_role + ': update **' + r.path + '**, flagged as outdated.');\nconst overdue = reg.filter((x) => x.review_overdue && x.owner_role);\nif (overdue.length) actions.push(overdue.length + ' pages are overdue for review. Their owners got a review form this morning (workflow 4).');\nconst byTeam = {};\nfor (const g of gaps) (byTeam[g.likely_team || 'Unknown team'] ||= []).push(g);\nfor (const [t, list] of Object.entries(byTeam)) actions.push(t + ': write the missing page' + (list.length > 1 ? 's' : '') + ' for ' + list.map((g) => '\"' + g.question + '\"').join(', ') + '.');\nconst md = ['# Knowledge health, week of ' + today, '',\n  '**Health score: ' + score + ' %** of ' + reg.length + ' pages are owned, reviewed on time and not flagged.', '',\n  '## Top actions', ...actions.slice(0, 8).map((a, i) => (i + 1) + '. ' + a), '',\n  '## By team', '| Team | Pages | Agent-ready | Overdue | Flagged | No owner | Open questions |', '|---|---|---|---|---|---|---|', ...teams.map(row), '',\n  '## Contradictions between pages', ...(conflicts.length ? conflicts.map((c) => '- **' + c.fact + '**: ' + c.a_path + ' says \"' + c.a_says + '\" but ' + c.b_path + ' says \"' + c.b_says + '\"') : ['- None found this week.']),\n  '', '## Open questions nobody could answer', ...(gaps.length ? gaps.map((g) => '- ' + g.question + ' (' + (g.likely_team || 'unknown team') + ', via ' + g.asked_via + ')') : ['- None.']),\n  '', '_Checked ' + verdicts.length + ' pairs of similar pages. Generated by workflow 5 from knowledge_registry and knowledge_gaps._', ''].join('\\n');\nreturn [{ json: { report: md, fileName: 'knowledge-health-' + today + '.md', score, conflicts: conflicts.length, open_questions: gaps.length } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a2afd905-4988-4d3a-bc91-1bdb1f710d57",
+      "name": "Report as file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3580,
+        300
+      ],
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "report",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "={{ $json.fileName }}"
+        }
+      }
+    },
+    {
+      "id": "c861778b-a982-4192-9346-a57289659366",
+      "name": "Save the report",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        3800,
+        300
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ '/path/to/n8n-company-brain/reports/' + $('Write the report').item.json.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Write the report now": {
+      "main": [
+        [
+          {
+            "node": "Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Monday at 07:30": {
+      "main": [
+        [
+          {
+            "node": "Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registry": {
+      "main": [
+        [
+          {
+            "node": "Open questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open questions": {
+      "main": [
+        [
+          {
+            "node": "Read kb pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read kb pages": {
+      "main": [
+        [
+          {
+            "node": "Keep file path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep file path": {
+      "main": [
+        [
+          {
+            "node": "Extract text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text": {
+      "main": [
+        [
+          {
+            "node": "Pages agents can read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pages agents can read": {
+      "main": [
+        [
+          {
+            "node": "Similar passages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Similar passages",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Similar passages": {
+      "main": [
+        [
+          {
+            "node": "Close pairs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close pairs": {
+      "main": [
+        [
+          {
+            "node": "Any pairs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any pairs?": {
+      "main": [
+        [
+          {
+            "node": "Check for contradictions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama qwen2.5 (JSON)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Check for contradictions",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for contradictions": {
+      "main": [
+        [
+          {
+            "node": "Read the verdicts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the verdicts": {
+      "main": [
+        [
+          {
+            "node": "Write the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the report": {
+      "main": [
+        [
+          {
+            "node": "Report as file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report as file": {
+      "main": [
+        [
+          {
+            "node": "Save the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveManualExecutions": true
+  }
+}

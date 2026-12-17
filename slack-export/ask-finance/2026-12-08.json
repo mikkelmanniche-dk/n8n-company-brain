@@ -1,0 +1,66 @@
+[
+  {
+    "type": "message",
+    "user": "U02TOM",
+    "text": "Can I expense a co-working day pass when I am travelling for a customer visit?",
+    "ts": "1796721120.000100",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Tom Okafor",
+      "display_name": "Tom"
+    },
+    "thread_ts": "1796721120.000100",
+    "reply_count": 2,
+    "reply_users_count": 2,
+    "latest_reply": "1796721660.000102",
+    "reply_users": [
+      "U01LENA",
+      "U02TOM"
+    ],
+    "replies": [
+      {
+        "user": "U01LENA",
+        "ts": "1796721480.000101"
+      },
+      {
+        "user": "U02TOM",
+        "ts": "1796721660.000102"
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U01LENA",
+    "text": "Yes. Up to EUR 30 per day, with a receipt, under the category \"Travel - other\". Only on days you would otherwise work from the hotel.",
+    "ts": "1796721480.000101",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Lena Brandt",
+      "display_name": "Lena"
+    },
+    "thread_ts": "1796721120.000100",
+    "parent_user_id": "U02TOM",
+    "reactions": [
+      {
+        "name": "white_check_mark",
+        "users": [
+          "U02TOM"
+        ],
+        "count": 1
+      }
+    ]
+  },
+  {
+    "type": "message",
+    "user": "U02TOM",
+    "text": "Perfect, thanks!",
+    "ts": "1796721660.000102",
+    "team": "T0KESTREL",
+    "user_profile": {
+      "real_name": "Tom Okafor",
+      "display_name": "Tom"
+    },
+    "thread_ts": "1796721120.000100",
+    "parent_user_id": "U02TOM"
+  }
+]

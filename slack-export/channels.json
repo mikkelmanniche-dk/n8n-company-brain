@@ -1,0 +1,137 @@
+[
+  {
+    "id": "C01FIN",
+    "name": "ask-finance",
+    "created": 1735689600,
+    "creator": "U06BEN",
+    "is_archived": false,
+    "is_general": false,
+    "members": [
+      "U01LENA",
+      "U02TOM",
+      "U03PRIYA",
+      "U04JONAS",
+      "U05SARA",
+      "U06BEN",
+      "U07MIA"
+    ],
+    "topic": {
+      "value": "",
+      "creator": "",
+      "last_set": 0
+    },
+    "purpose": {
+      "value": "Questions about expenses, invoices and budgets. Answered by Finance.",
+      "creator": "U06BEN",
+      "last_set": 1735689600
+    }
+  },
+  {
+    "id": "C02IT",
+    "name": "ask-it",
+    "created": 1735689600,
+    "creator": "U06BEN",
+    "is_archived": false,
+    "is_general": false,
+    "members": [
+      "U01LENA",
+      "U02TOM",
+      "U03PRIYA",
+      "U04JONAS",
+      "U05SARA",
+      "U06BEN",
+      "U07MIA"
+    ],
+    "topic": {
+      "value": "",
+      "creator": "",
+      "last_set": 0
+    },
+    "purpose": {
+      "value": "Accounts, access and devices. Answered by IT.",
+      "creator": "U06BEN",
+      "last_set": 1735689600
+    }
+  },
+  {
+    "id": "C03PPL",
+    "name": "ask-people",
+    "created": 1735689600,
+    "creator": "U06BEN",
+    "is_archived": false,
+    "is_general": false,
+    "members": [
+      "U01LENA",
+      "U02TOM",
+      "U03PRIYA",
+      "U04JONAS",
+      "U05SARA",
+      "U06BEN",
+      "U07MIA"
+    ],
+    "topic": {
+      "value": "",
+      "creator": "",
+      "last_set": 0
+    },
+    "purpose": {
+      "value": "Leave, benefits and onboarding. Answered by People.",
+      "creator": "U06BEN",
+      "last_set": 1735689600
+    }
+  },
+  {
+    "id": "C04ENG",
+    "name": "eng-releases",
+    "created": 1735689600,
+    "creator": "U06BEN",
+    "is_archived": false,
+    "is_general": false,
+    "members": [
+      "U01LENA",
+      "U02TOM",
+      "U03PRIYA",
+      "U04JONAS",
+      "U05SARA",
+      "U06BEN",
+      "U07MIA"
+    ],
+    "topic": {
+      "value": "",
+      "creator": "",
+      "last_set": 0
+    },
+    "purpose": {
+      "value": "Release coordination. Owned by Engineering.",
+      "creator": "U06BEN",
+      "last_set": 1735689600
+    }
+  },
+  {
+    "id": "C05RND",
+    "name": "random",
+    "created": 1735689600,
+    "creator": "U06BEN",
+    "is_archived": false,
+    "is_general": true,
+    "members": [
+      "U01LENA",
+      "U02TOM",
+      "U03PRIYA",
+      "U04JONAS",
+      "U05SARA",
+      "U06BEN",
+      "U07MIA"
+    ],
+    "topic": {
+      "value": "",
+      "creator": "",
+      "last_set": 0
+    },
+    "purpose": {
+      "value": "Anything that is not work.",
+      "creator": "U06BEN",
+      "last_set": 1735689600
+    }
+  }
+]

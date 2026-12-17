@@ -1,0 +1,9 @@
+# Local login for the demo n8n instance
+.lokal-login.txt
+.lokal-*.js
+
+# Written by the workflows when you run them
+review-log/*.md
+reports/knowledge-health-*.md
+
+node_modules/
