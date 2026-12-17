@@ -15,6 +15,13 @@ Five n8n workflows, running fully locally with Ollama. The company (Kestrel Auto
 | Nobody knows which questions the knowledge base cannot answer. | Unanswered questions from chat, MCP and Slack are logged with the team that probably owns them, and listed in the weekly report. |
 | "It worked when I tried it." | **Workflow 2** has a test set with answer, restricted and unknown questions, run from n8n's Evaluations tab after every change. |
 
+Some signs that companies deal with these problems, and pay for fixes:
+
+- **AI and sensitive data:** in a Gartner survey of 132 IT leaders in June 2024, concerns about oversharing made 40 % of them delay their Microsoft 365 Copilot rollout by three months or more ([Computerworld](https://www.computerworld.com/article/3542000/microsoft-365-copilot-rollouts-slowed-by-data-security-roi-concerns.html)).
+- **Ownership and freshness:** Notion ([verified pages](https://www.notion.com/help/guides/verify-knowledge-your-teammates-can-trust-with-page-verification)) and Guru ([verification](https://help.getguru.com/docs/verifying-and-unverifying-cards)) sell page verification with an owner and an expiry date, and Atlassian's tracker has an entry for [knowledge source freshness monitoring for Rovo agents](https://jira.atlassian.com/browse/ROVO-730).
+- **Answers lost in chat:** Stack Internal's Slack integration exists to "capture the questions and answers that quickly get lost in your Team's chat" ([docs](https://support.stackenterprise.co/support/solutions/articles/22000294530)).
+- **Contradicting pages** are the least documented of these problems; most of what is written about them comes from vendors, for example [Slite on stale documentation](https://slite.com/learn/dangers-of-stale-documentation).
+
 ## The five workflows
 
 | | Workflow | What it does |
