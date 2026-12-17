@@ -46,7 +46,7 @@ More screenshots in [`docs/`](docs/): every canvas, the owner forms, the chat an
 
 ## What the test runs showed
 
-- **Evaluation:** the pass rate went from 0.78 to 1.00 over a few prompt and workflow changes. After the Slack capture added a vacation page, it dropped to 0.89: asked about parental leave, the agent offered the vacation policy as "the closest related policy". The test caught it, one rule fixed it, and it is back at 1.00. No restricted value appeared in any answer.
+- **Evaluation:** the test set has 9 questions. The pass rate went from 0.78 to 1.00 over a few prompt and workflow changes. After the Slack capture added a vacation page, it dropped to 0.89: asked about parental leave, the agent offered the vacation policy as "the closest related policy". The test caught it, one rule fixed it, and it is back at 1.00. No restricted value appeared in any answer. Runs 3 and 6 in the screenshot stopped on workflow errors I was fixing at the time (all 9 cases in run 3, 7 of 9 in run 6). n8n averages a metric over the cases that finished, so run 6 shows 1.00 from only 2 cases. It does not count as a pass.
 - **Slack capture:** of 8 threads, 3 became new pages, 1 was flagged as contradicting the travel tips page (Finance confirmed EUR 45, the page said EUR 60), 1 was already covered by the release decision, 2 unanswered questions were logged as gaps, and 1 thread was ignored as chatter.
 - **Health report:** found both contradictions planted in `kb/` and rejected a look-alike (a EUR 60 meal allowance next to a EUR 30 co-working allowance).
 
@@ -84,3 +84,7 @@ The similarity thresholds for the restricted guard (0.5) and the conflict scan (
 - `scripts/build-workflows.mjs`: generates the workflow JSON, and can set up a local n8n.
 - `scripts/dev-run.mjs`: runs a workflow on a local n8n and prints what each node did.
 - `reports/`, `review-log/`: written by the workflows.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). The knowledge base, Slack export and all names in it are fictional.
